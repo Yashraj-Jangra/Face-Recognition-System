@@ -1,0 +1,48 @@
+# Root
+node_modules/
+.env
+*.log
+.DS_Store
+Thumbs.db
+
+# ML Pipeline
+ml_pipeline/model_export/downloads/
+ml_pipeline/models/*.tflite
+ml_pipeline/__pycache__/
+ml_pipeline/**/__pycache__/
+*.pyc
+.venv/
+venv/
+
+# React Native
+FaceAuthApp/node_modules/
+FaceAuthApp/.bundle/
+FaceAuthApp/ios/Pods/
+FaceAuthApp/ios/build/
+FaceAuthApp/android/build/
+FaceAuthApp/android/app/build/
+FaceAuthApp/android/.gradle/
+FaceAuthApp/.metro-health-check*
+FaceAuthApp/android/local.properties
+
+# Build outputs
+*.apk
+*.aab
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Keystore (never commit)
+*.jks
+*.keystore
+!FaceAuthApp/android/app/debug.keystore
+
+# Coverage / tests
+coverage/
+.jest-cache/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
