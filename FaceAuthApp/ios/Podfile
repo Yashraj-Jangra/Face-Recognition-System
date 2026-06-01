@@ -19,9 +19,12 @@ target 'FaceAuthApp' do
 
   use_react_native!(
     :path => config[:reactNativePath],
-    # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
+
+  # TensorFlow Lite Swift — for on-device face detection + embedding inference
+  # Metal GPU delegate included for optional hardware acceleration
+  pod 'TensorFlowLiteSwift', '~> 2.14.0', :subspecs => ['Metal']
 
   post_install do |installer|
     react_native_post_install(
