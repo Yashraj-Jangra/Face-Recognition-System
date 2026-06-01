@@ -1,0 +1,13 @@
+"""
+FaceAuth ML Pipeline — Requirements
+=====================================
+Install with:  pip install -r requirements.txt
+"""
+
+tensorflow>=2.13,<2.17
+onnx>=1.14
+onnx-tf>=1.10
+tf2onnx>=1.16
+numpy>=1.24
+Pillow>=10.0
+opencv-python>=4.8
