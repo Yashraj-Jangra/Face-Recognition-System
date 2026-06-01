@@ -1,8 +1,6 @@
-"""
-FaceAuth ML Pipeline — Requirements
-=====================================
-Install with:  pip install -r requirements.txt
-"""
+# FaceAuth ML Pipeline — Requirements
+# Install with:  pip install -r requirements.txt
+# Requires Python 3.10 or 3.11 (TensorFlow does NOT support 3.12+)
 
 tensorflow>=2.13,<2.17
 onnx>=1.14
