@@ -12,7 +12,9 @@ ml_pipeline/__pycache__/
 ml_pipeline/**/__pycache__/
 *.pyc
 .venv/
+.venv311/
 venv/
+env/
 
 # React Native
 FaceAuthApp/node_modules/

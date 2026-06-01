@@ -23,6 +23,16 @@ import sys
 import urllib.request
 import numpy as np
 
+# Patch onnx2tf BEFORE calling convert() to bypass its GitHub test-data download.
+# onnx2tf.py imports `download_test_image_data` by name, so we must patch
+# the reference in the onnx2tf.onnx2tf module namespace (not the source module).
+def _patch_onnx2tf_test_download():
+    try:
+        import onnx2tf.onnx2tf as _m
+        _m.download_test_image_data = lambda: np.zeros((1, 3, 640, 640), dtype=np.float32)
+    except Exception:
+        pass
+
 # ── Paths (always relative to this file — works from any CWD) ──────────────
 SCRIPT_DIR   = pathlib.Path(__file__).resolve().parent
 ML_DIR       = SCRIPT_DIR.parent
@@ -88,14 +98,22 @@ print("Step 2/4 — ONNX → TF SavedModel (onnx2tf)")
 print("=" * 60)
 
 saved_model_dir = DOWNLOAD_DIR / "yunet_saved_model"
+saved_model_pb  = saved_model_dir / "saved_model.pb"
 
-if not saved_model_dir.exists():
+if saved_model_dir.exists() and not saved_model_pb.exists():
+    # Partial/empty directory from a previously failed run — clean it up
+    import shutil
+    print("Removing partial SavedModel directory from a failed previous run...")
+    shutil.rmtree(saved_model_dir)
+
+if not saved_model_pb.exists():
     try:
         import onnx2tf
     except ImportError:
         print("ERROR: onnx2tf not installed. Run:  pip install onnx2tf")
         sys.exit(1)
 
+    _patch_onnx2tf_test_download()   # bypass GitHub .npy download
     onnx2tf.convert(
         input_onnx_file_path=str(onnx_path),
         output_folder_path=str(saved_model_dir),
@@ -105,26 +123,37 @@ if not saved_model_dir.exists():
 else:
     print(f"SavedModel already at {saved_model_dir}, skipping.")
 
-# ── Step 3: TF SavedModel → FP16 TFLite ───────────────────────────────────
+# ── Step 3: Use onnx2tf's built-in TFLite output ─────────────────────────────
+# onnx2tf generates TFLite files directly as part of convert() — no need to
+# run TFLiteConverter.from_saved_model() (which fails on onnx2tf SavedModels
+# because they lack TF serving signatures).
 print("\n" + "=" * 60)
-print("Step 3/4 — SavedModel → FP16 TFLite")
+print("Step 3/4 — Copy onnx2tf FP16 TFLite output")
 print("=" * 60)
 
-import tensorflow as tf
+import shutil
 
-converter = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
-converter.optimizations = [tf.lite.Optimize.DEFAULT]
-converter.target_spec.supported_types = [tf.float16]
+tflite_candidates = list(saved_model_dir.glob("*float16*.tflite"))
+if not tflite_candidates:
+    tflite_candidates = list(saved_model_dir.glob("*.tflite"))
 
-print("Converting to FP16 …")
-tflite_model = converter.convert()
-OUT_PATH.write_bytes(tflite_model)
-print(f"Saved: {OUT_PATH}  ({len(tflite_model) / 1024:.1f} KB)")
+if not tflite_candidates:
+    print(f"ERROR: No .tflite file found in {saved_model_dir}")
+    print("Files found:")
+    for f in saved_model_dir.iterdir():
+        print(f"  {f.name}")
+    sys.exit(1)
 
-# ── Step 4: Sanity check ──────────────────────────────────────────────────
+src = tflite_candidates[0]
+shutil.copy2(src, OUT_PATH)
+print(f"Copied: {src.name} -> {OUT_PATH}  ({OUT_PATH.stat().st_size / 1024:.1f} KB)")
+
+# ── Step 4: Sanity check ──────────────────────────────────────────────────────
 print("\n" + "=" * 60)
 print("Step 4/4 — Sanity check inference")
 print("=" * 60)
+
+import tensorflow as tf
 
 interp = tf.lite.Interpreter(model_path=str(OUT_PATH))
 interp.allocate_tensors()
@@ -139,14 +168,14 @@ print(f"Output tensors : {len(out_details)}")
 for d in out_details:
     print(f"  {d['name']}  shape={d['shape']}  dtype={d['dtype'].__name__}")
 
-# Feed a black frame — should produce zero detections (no face)
+# Feed a black frame — should run without error (no face, zero detections)
 inp = inp_details[0]
 dummy = np.zeros(inp["shape"], dtype=inp["dtype"])
 interp.set_tensor(inp["index"], dummy)
 interp.invoke()
-print("Inference ran without error ✓")
+print("Inference ran without error - OK")
 
-print("\n✅  YuNet FP16 TFLite export complete!")
+print("\nYuNet FP16 TFLite export complete!")
 print(f"    Model : {OUT_PATH}")
 print(f"\nNext steps:")
 print(f"  Copy to Android: FaceAuthApp/android/app/src/main/assets/")

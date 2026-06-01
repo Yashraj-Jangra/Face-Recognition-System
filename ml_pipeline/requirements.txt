@@ -1,19 +1,42 @@
-# FaceAuth ML Pipeline — Requirements
-# Install with:  pip install -r requirements.txt
-# Requires Python 3.10 or 3.11 ONLY
-# TensorFlow does NOT support Python 3.12+
+# FaceAuth ML Pipeline — Fully-resolved requirements
+# =====================================================
+# Python 3.11 ONLY. Do not use 3.12, 3.13, or 3.14.
+#
+# These versions were resolved manually to avoid three-way numpy conflict:
+#   - tensorflow 2.13.1  needs numpy <=1.24.3
+#   - opencv-python 4.13 needs numpy >=2       ← pin to 4.8.x to stay on numpy 1.x
+#   - scipy 1.17         needs numpy >=1.26.4  ← pin to 1.11.x to stay on numpy 1.x
+#
+# Setup:
+#   "C:\Users\Yashraj\AppData\Local\Programs\Python\Python311\python.exe" -m venv .venv311
+#   .venv311\Scripts\Activate.ps1
+#   pip install -r requirements.txt
+#
+# Export models:
+#   python model_export/export_yunet.py
+#   python model_export/export_mobilefacenet.py
 
-# ── Core ML ─────────────────────────────────────────────────
-tensorflow==2.14.0          # latest with Python 3.11 support
-onnx==1.14.1                # PINNED: 1.15+ breaks ml_dtypes (float4 error)
-onnx2tf>=1.20.7             # modern onnx→tf converter (replaces dead onnx-tf)
-onnxruntime>=1.16.3
-ml_dtypes==0.2.0            # PINNED: must match onnx 1.14.x expectation
+# ── Numpy first (everything depends on this) ──────────────────────────────────
+numpy==1.24.3               # TF 2.13 strict upper bound is 1.24.3 (not .4)
 
-# ── Numerics / Vision ───────────────────────────────────────
-numpy==1.24.4               # PINNED: numpy 2.x breaks many onnx tools
-Pillow>=10.0
-opencv-python>=4.8
+# ── TensorFlow stack (all locked) ────────────────────────────────────────────
+tensorflow==2.13.1
+keras==2.13.1
+ml_dtypes==0.2.0
+protobuf>=3.20.3,<5.0.0
 
-# ── Utilities ────────────────────────────────────────────────
-insightface>=0.7.3          # reliable buffalo_sc model download & caching
+# ── ONNX conversion (installed --no-deps to block transitive upgrades) ────────
+onnx==1.14.1
+onnx2tf==1.17.5
+sng4onnx==1.0.4
+
+# ── Inference runtime ────────────────────────────────────────────────────────
+onnxruntime==1.16.3
+
+# ── Vision & numerics (older versions compatible with numpy 1.24.3) ──────────
+opencv-python==4.8.0.76     # last version that supports numpy <2
+scipy==1.11.4               # requires numpy>=1.21.6 — compatible with 1.24.3
+Pillow>=10.0,<11.0
+
+# ── Model downloader ─────────────────────────────────────────────────────────
+insightface>=0.7.3
