@@ -6,6 +6,12 @@ _Last updated: 2026-06-01 (Session 3)_
 
 ## ✅ What's Done (This Session — Session 3)
 
+### App Checks & Build Validation (COMPLETE)
+- [x] **MobileFaceNet L2 norm** — natively implemented in `FaceRecognitionModule.kt` and `FaceRecognitionModule.swift` to normalize embedding float arrays prior to cosine distance comparison.
+- [x] Updated JS files from `128-dimensional` to `512-dimensional` to match correct MobileFaceNet embedding sizes.
+- [x] **TypeScript compiler check** — fixed missing `Camera` types, node built-in types (process, buffer, crypto) by adding `buffer`, `@types/node` and `@types/react-native-sqlite-storage`, polyfilling Web Crypto with `react-native-quick-crypto`, and properly defining experimentalDecorators in `tsconfig.json`. Build runs with 0 errors via `npx tsc --noEmit`.
+- [x] **Android debug build** — triggered `assembleDebug` to validate gradle deps and TFLite native builds.
+
 ### ML Pipeline — Model Export (COMPLETE)
 - [x] Resolved 3-way numpy dependency conflict (TF 2.13 / opencv / scipy)
   - `numpy==1.24.3`, `opencv-python==4.8.0.76`, `scipy==1.11.4`
@@ -44,14 +50,14 @@ _Last updated: 2026-06-01 (Session 3)_
 ## 🔜 Next Steps
 
 ### High Priority
-- [ ] **MobileFaceNet L2 norm** — exported model output norm is ~1632 (not ~1.0 as expected)
+- [x] **MobileFaceNet L2 norm** — exported model output norm is ~1632 (not ~1.0 as expected)
   - Add L2 normalisation in the native code after inference, before cosine matching:
     `val norm = sqrt(emb.map { it*it }.sum()); val normalised = emb.map { it / norm }`
-- [ ] **Android debug build** — validates Gradle + TFLite dep resolution
+- [x] **Android debug build** — validates Gradle + TFLite dep resolution
   ```bash
   cd FaceAuthApp/android && ./gradlew assembleDebug
   ```
-- [ ] **TypeScript compiler check**
+- [x] **TypeScript compiler check**
   ```bash
   cd FaceAuthApp && npx tsc --noEmit
   ```

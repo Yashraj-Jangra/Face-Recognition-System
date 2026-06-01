@@ -29,7 +29,7 @@ export default function EnrollScreen() {
   const [faceBox, setFaceBox]         = useState<null | { x: number; y: number; w: number; h: number }>(null);
   const [capturedId, setCapturedId]   = useState('');
 
-  const cameraRef = useRef<Camera>(null);
+  const cameraRef = useRef<any>(null);
   const scanAnim  = useRef(new Animated.Value(0)).current;
 
   // Scanning line animation
@@ -147,7 +147,7 @@ export default function EnrollScreen() {
         <View style={styles.infoBox}>
           <Text style={styles.infoTitle}>🔒 Privacy Notice</Text>
           <Text style={styles.infoText}>
-            Only a 128-dimensional mathematical embedding is stored — no photos are saved.
+            Only a 512-dimensional mathematical embedding is stored — no photos are saved.
             The embedding is encrypted with AES-256-GCM using a device-bound key.
           </Text>
         </View>
@@ -175,7 +175,6 @@ export default function EnrollScreen() {
           style={StyleSheet.absoluteFill}
           device={device}
           isActive={step === 'camera'}
-          photo={true}
         />
 
         {/* Face guide oval */}
@@ -290,7 +289,7 @@ const styles = StyleSheet.create({
   // Camera
   cameraRoot: { flex: 1, backgroundColor: '#000' },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center', justifyContent: 'center',
   },
   guideOval: {

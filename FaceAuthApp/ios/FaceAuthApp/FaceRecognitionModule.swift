@@ -24,7 +24,7 @@ class FaceRecognitionModule: NSObject {
     // MARK: - Constants
     private let yunetW = 160, yunetH = 120
     private let mbfSize = 112
-    private let embeddingDim = 128
+    private let embeddingDim = 512
     private let confidenceThreshold: Float = 0.6
 
     // MARK: - Initialize

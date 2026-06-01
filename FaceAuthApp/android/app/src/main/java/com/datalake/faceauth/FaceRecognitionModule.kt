@@ -41,7 +41,7 @@ class FaceRecognitionModule(private val reactContext: ReactApplicationContext) :
         private const val YUNET_H = 120
         // MobileFaceNet input: 112x112 RGB (float32 normalized)
         private const val MBF_SIZE = 112
-        private const val EMBEDDING_DIM = 128
+        private const val EMBEDDING_DIM = 512
     }
 
     // ── Initialize ───────────────────────────────────────────────────────────

@@ -44,7 +44,7 @@ export default function VerifyScreen() {
   const [similarity, setSimilarity]     = useState(0);
   const [elapsedMs, setElapsedMs]       = useState(0);
 
-  const cameraRef       = useRef<Camera>(null);
+  const cameraRef       = useRef<any>(null);
   const checkerRef      = useRef(new LivenessChecker(challenge));
   const processingRef   = useRef(false);
   const startTimeRef    = useRef(0);
@@ -191,7 +191,6 @@ export default function VerifyScreen() {
         style={styles.cameraLayer}
         device={device}
         isActive={state === 'liveness' || state === 'recognizing'}
-        photo={true}
       />
 
       {/* Overlay UI */}
@@ -340,11 +339,15 @@ async function fileToBase64(filePath: string): Promise<string> {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
-  cameraLayer: { ...StyleSheet.absoluteFillObject },
+  cameraLayer: { ...StyleSheet.absoluteFill },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  processingOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: `${colors.bg}CC`,
+    alignItems: 'center', justifyContent: 'center',
   },
   centered: { alignItems: 'center', padding: spacing.xl },
   idleIcon: { fontSize: 72, marginBottom: spacing.md },

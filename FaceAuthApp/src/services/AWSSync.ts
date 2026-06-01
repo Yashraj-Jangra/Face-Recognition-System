@@ -153,7 +153,7 @@ export async function runSync(): Promise<SyncResult> {
     // Respect exponential backoff based on retry count
     if (record.syncRetries > 0) {
       const delay = backoffMs(record.syncRetries);
-      await new Promise(r => setTimeout(r, Math.min(delay, 5000)));
+      await new Promise<void>(r => setTimeout(r, Math.min(delay, 5000)));
     }
     const ok = await syncAttendanceRecord(record, dynamo);
     if (ok) attendanceSynced++;

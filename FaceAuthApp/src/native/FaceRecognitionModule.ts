@@ -28,7 +28,7 @@ export interface DetectionResult {
   faces: FaceDetection[];
 }
 
-export type Embedding = number[]; // 128-dimensional L2-normalised vector
+export type Embedding = number[]; // 512-dimensional L2-normalised vector
 
 // ─── Raw NativeModule ─────────────────────────────────────────────────────────
 
@@ -76,7 +76,7 @@ export async function detectFace(base64Jpeg: string): Promise<DetectionResult> {
 }
 
 /**
- * Extract a 128-dimensional face embedding from a cropped face image.
+ * Extract a 512-dimensional face embedding from a cropped face image.
  * @param base64CroppedFace - Base64-encoded JPEG of the cropped face region
  */
 export async function getEmbedding(base64CroppedFace: string): Promise<Embedding> {

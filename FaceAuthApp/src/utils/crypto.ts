@@ -11,12 +11,14 @@
  * for AES-GCM operations.
  *
  * Why encrypt embeddings?
- *   Even though raw face images are not stored, the 128-d embedding is a
+ *   Even though raw face images are not stored, the 512-d embedding is a
  *   biometric identifier. Encrypting it at rest protects against extraction
  *   from SQLite files on rooted/jailbroken devices.
  */
 
 import EncryptedStorage from 'react-native-encrypted-storage';
+import QuickCrypto from 'react-native-quick-crypto';
+import { Buffer } from 'buffer';
 
 const KEY_ALIAS = 'com.datalake.faceauth.embedding_key';
 const ALGORITHM = 'AES-GCM';
@@ -29,26 +31,26 @@ const IV_LENGTH  = 12; // 96-bit IV recommended for GCM
  * Retrieve or generate the AES-256 key for embedding encryption.
  * The raw key bytes are stored in EncryptedStorage (backed by Keystore/Keychain).
  */
-async function getOrCreateKey(): Promise<CryptoKey> {
+async function getOrCreateKey(): Promise<any> {
   let rawKeyB64 = await EncryptedStorage.getItem(KEY_ALIAS);
 
   if (!rawKeyB64) {
     // Generate a new random 256-bit key
-    const key = await crypto.subtle.generateKey(
+    const key = await QuickCrypto.subtle.generateKey(
       { name: ALGORITHM, length: KEY_LENGTH },
       true, // extractable so we can persist it
       ['encrypt', 'decrypt'],
-    );
-    const raw = await crypto.subtle.exportKey('raw', key);
+    ) as any;
+    const raw = await QuickCrypto.subtle.exportKey('raw', key) as ArrayBuffer;
     rawKeyB64 = Buffer.from(raw).toString('base64');
     await EncryptedStorage.setItem(KEY_ALIAS, rawKeyB64);
     return key;
   }
 
   const raw = Buffer.from(rawKeyB64, 'base64');
-  return crypto.subtle.importKey(
+  return QuickCrypto.subtle.importKey(
     'raw',
-    raw,
+    raw.buffer, // use ArrayBuffer instead of Buffer directly
     { name: ALGORITHM },
     false,
     ['encrypt', 'decrypt'],
@@ -63,10 +65,10 @@ async function getOrCreateKey(): Promise<CryptoKey> {
  */
 export async function encryptEmbedding(embedding: number[]): Promise<string> {
   const key = await getOrCreateKey();
-  const iv  = crypto.getRandomValues(new Uint8Array(IV_LENGTH));
+  const iv  = QuickCrypto.getRandomValues(new Uint8Array(IV_LENGTH));
 
   const plaintext = new Float32Array(embedding).buffer;
-  const ciphertext = await crypto.subtle.encrypt(
+  const ciphertext = await QuickCrypto.subtle.encrypt(
     { name: ALGORITHM, iv },
     key,
     plaintext,
@@ -93,7 +95,7 @@ export async function decryptEmbedding(encryptedB64: string): Promise<number[]> 
   const iv         = combined.slice(0, IV_LENGTH);
   const ciphertext = combined.slice(IV_LENGTH);
 
-  const plaintext = await crypto.subtle.decrypt(
+  const plaintext = await QuickCrypto.subtle.decrypt(
     { name: ALGORITHM, iv },
     key,
     ciphertext,

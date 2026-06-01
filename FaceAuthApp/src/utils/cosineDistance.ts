@@ -1,10 +1,10 @@
 /**
  * cosineDistance.ts
  * Pure JS / TypeScript embedding comparison utility.
- * No native dependencies — runs on JS thread for fast 128-d vector math.
+ * No native dependencies — runs on JS thread for fast 512-d vector math.
  */
 
-/** 128-dimensional face embedding vector */
+/** 512-dimensional face embedding vector */
 export type Embedding = number[];
 
 /**
