@@ -1,195 +1,181 @@
 """
 Export MobileFaceNet → TFLite INT8
 ====================================
-Downloads the open-source MobileFaceNet (trained on MS1MV2) via insightface,
-then quantizes to INT8 TFLite.
+Downloads buffalo_sc (MobileFaceNet, MS1MV2-trained) via insightface,
+converts ONNX → TF SavedModel via onnx2tf, then quantises to INT8 TFLite.
 
-Usage (run from ml_pipeline/ directory):
+Usage (run from ANY directory — paths are script-relative):
+    python ml_pipeline/model_export/export_mobilefacenet.py
+    # or from ml_pipeline/:
     python model_export/export_mobilefacenet.py
 
 Requirements:
     pip install -r requirements.txt
 
 Output:
-    models/mobilefacenet_int8.tflite  (~1.9 MB)
-
-License: Apache 2.0 (MobileFaceNet weights from insightface open-source release)
+    ml_pipeline/models/mobilefacenet_int8.tflite  (~1.9 MB)
 """
 
-import os
-import sys
 import pathlib
+import sys
 import zipfile
 import urllib.request
-import shutil
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# Paths — always relative to this script's location so it works from any CWD
-# ---------------------------------------------------------------------------
+# ── Paths (always relative to this file — works from any CWD) ──────────────
 SCRIPT_DIR   = pathlib.Path(__file__).resolve().parent
 ML_DIR       = SCRIPT_DIR.parent
 DOWNLOAD_DIR = SCRIPT_DIR / "downloads"
 MODELS_DIR   = ML_DIR / "models"
-
 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
-# ---------------------------------------------------------------------------
-# 1. Download buffalo_sc zip (contains w600k_mbf.onnx — MobileFaceNet)
-# ---------------------------------------------------------------------------
-BUFFALO_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_sc.zip"
-ZIP_PATH    = DOWNLOAD_DIR / "buffalo_sc.zip"
-EXTRACT_DIR = DOWNLOAD_DIR / "buffalo_sc_extracted"
+OUT_PATH = MODELS_DIR / "mobilefacenet_int8.tflite"
 
-if not ZIP_PATH.exists():
-    print(f"Downloading buffalo_sc.zip (~6 MB) …")
-    try:
-        urllib.request.urlretrieve(BUFFALO_URL, ZIP_PATH,
-            reporthook=lambda b, bs, ts: print(
-                f"  {min(b*bs, ts) / 1e6:.1f} / {ts / 1e6:.1f} MB",
-                end="\r") if ts > 0 else None)
-        print("\nDownload complete.")
-    except Exception as e:
-        print(f"Direct download failed: {e}")
-        print("Trying insightface package download instead …")
-        try:
-            import insightface
-            from insightface.model_zoo import model_zoo
-            # insightface caches models in ~/.insightface/models/
-            cache = pathlib.Path.home() / ".insightface" / "models" / "buffalo_sc"
-            app = insightface.app.FaceAnalysis(name="buffalo_sc")
-            app.prepare(ctx_id=-1)  # CPU
-            # Find the onnx file in cache
-            cached = list(cache.glob("w600k_mbf.onnx"))
-            if cached:
-                ZIP_PATH = None  # signal we have the file already
-                mbf_onnx = cached[0]
-                print(f"Found cached model: {mbf_onnx}")
-            else:
-                print("ERROR: Could not download model. Check your internet connection.")
-                sys.exit(1)
-        except ImportError:
-            print("ERROR: insightface not installed. Run:  pip install insightface")
-            sys.exit(1)
-else:
-    print(f"Using cached zip: {ZIP_PATH}")
+if OUT_PATH.exists():
+    print(f"Model already exists: {OUT_PATH}  ({OUT_PATH.stat().st_size / 1e6:.2f} MB)")
+    print("Delete it to force re-export. Exiting.")
+    sys.exit(0)
 
-# ---------------------------------------------------------------------------
-# 2. Extract and locate w600k_mbf.onnx (search recursively — zip structure varies)
-# ---------------------------------------------------------------------------
+# ── Step 1: Locate MobileFaceNet ONNX via insightface cache ────────────────
+print("=" * 60)
+print("Step 1/4 — Downloading MobileFaceNet ONNX")
+print("=" * 60)
+
 mbf_onnx = None
 
-if ZIP_PATH and ZIP_PATH.exists():
-    if not EXTRACT_DIR.exists():
-        print(f"Extracting {ZIP_PATH.name} …")
-        with zipfile.ZipFile(ZIP_PATH) as z:
-            print("  Contents:", z.namelist()[:10])  # show first 10 entries
-            z.extractall(EXTRACT_DIR)
+# Check insightface ~/.insightface/models/buffalo_sc/ cache first
+insightface_cache = pathlib.Path.home() / ".insightface" / "models" / "buffalo_sc"
+if insightface_cache.exists():
+    candidates = list(insightface_cache.rglob("w600k_mbf.onnx"))
+    if candidates:
+        mbf_onnx = candidates[0]
+        print(f"Found in insightface cache: {mbf_onnx}")
 
-    # Search for the file regardless of folder nesting
-    candidates = list(EXTRACT_DIR.rglob("w600k_mbf.onnx"))
-    if not candidates:
-        print("\nFiles found in extraction:")
-        for f in EXTRACT_DIR.rglob("*"):
-            print(f"  {f.relative_to(EXTRACT_DIR)}")
-        print("\nERROR: w600k_mbf.onnx not found in zip. The release structure may have changed.")
-        print("Try downloading manually from:")
-        print("  https://github.com/deepinsight/insightface/releases/tag/v0.7")
-        print("  and place w600k_mbf.onnx in:", MODELS_DIR / "w600k_mbf.onnx")
-        # Check if user placed it manually
+# Trigger insightface download if not cached
+if mbf_onnx is None:
+    print("Not cached — downloading via insightface …")
+    try:
+        import insightface
+        app = insightface.app.FaceAnalysis(name="buffalo_sc", providers=["CPUExecutionProvider"])
+        app.prepare(ctx_id=-1)
+        candidates = list(insightface_cache.rglob("w600k_mbf.onnx"))
+        if candidates:
+            mbf_onnx = candidates[0]
+            print(f"Downloaded to: {mbf_onnx}")
+    except ImportError:
+        print("insightface not installed — trying direct zip download …")
+
+# Fallback: direct zip download
+if mbf_onnx is None:
+    zip_path = DOWNLOAD_DIR / "buffalo_sc.zip"
+    extract_dir = DOWNLOAD_DIR / "buffalo_sc_extracted"
+
+    if not zip_path.exists():
+        url = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_sc.zip"
+        print(f"Downloading buffalo_sc.zip from GitHub …")
+        def _prog(b, bs, ts):
+            if ts > 0:
+                print(f"  {min(b*bs,ts)/1e6:.1f}/{ts/1e6:.1f} MB", end="\r")
+        urllib.request.urlretrieve(url, zip_path, _prog)
+        print()
+
+    if not extract_dir.exists():
+        print("Extracting …")
+        with zipfile.ZipFile(zip_path) as z:
+            print(f"  Files in zip: {z.namelist()}")
+            z.extractall(extract_dir)
+
+    candidates = list(extract_dir.rglob("w600k_mbf.onnx"))
+    if candidates:
+        mbf_onnx = candidates[0]
+    else:
+        print("\nERROR: w600k_mbf.onnx not found. Files in zip extract:")
+        for f in sorted(extract_dir.rglob("*")):
+            print(f"  {f.relative_to(extract_dir)}")
+        print("\nManual fix: place w600k_mbf.onnx at:")
+        print(f"  {MODELS_DIR / 'w600k_mbf.onnx'}")
         manual = MODELS_DIR / "w600k_mbf.onnx"
         if manual.exists():
             mbf_onnx = manual
-            print(f"Found manually placed file: {mbf_onnx}")
         else:
             sys.exit(1)
-    else:
-        mbf_onnx = candidates[0]
 
-print(f"MobileFaceNet ONNX: {mbf_onnx}  ({mbf_onnx.stat().st_size / 1e6:.1f} MB)")
+print(f"ONNX: {mbf_onnx}  ({mbf_onnx.stat().st_size / 1e6:.1f} MB)")
 
-# ---------------------------------------------------------------------------
-# 3. ONNX → TF SavedModel  (skip if already done)
-# ---------------------------------------------------------------------------
+# ── Step 2: ONNX → TF SavedModel via onnx2tf ──────────────────────────────
+print("\n" + "=" * 60)
+print("Step 2/4 — ONNX → TF SavedModel (onnx2tf)")
+print("=" * 60)
+
 saved_model_dir = DOWNLOAD_DIR / "mbf_saved_model"
 
 if not saved_model_dir.exists():
-    print("\nConverting ONNX → TF SavedModel …")
     try:
-        import onnx
-        import onnx_tf.backend as onnx_backend
-        model = onnx.load(str(mbf_onnx))
-        tf_rep = onnx_backend.prepare(model)
-        tf_rep.export_graph(str(saved_model_dir))
-        print("SavedModel exported.")
-    except ImportError as e:
-        print(f"Missing package: {e}")
-        print("Run:  pip install onnx onnx-tf")
+        import onnx2tf
+    except ImportError:
+        print("ERROR: onnx2tf not installed. Run:  pip install onnx2tf")
         sys.exit(1)
-    except Exception as e:
-        print(f"Conversion failed: {e}")
-        print("\nFallback: trying tf2onnx reverse (ONNX → TF directly) …")
-        try:
-            import subprocess
-            result = subprocess.run([
-                sys.executable, "-m", "tf2onnx.convert",
-                "--onnx", str(mbf_onnx),
-                "--output", str(DOWNLOAD_DIR / "mbf_check.onnx"),
-            ], capture_output=True, text=True)
-            print(result.stdout or result.stderr)
-        except Exception as e2:
-            print(f"Fallback also failed: {e2}")
-            sys.exit(1)
+
+    onnx2tf.convert(
+        input_onnx_file_path=str(mbf_onnx),
+        output_folder_path=str(saved_model_dir),
+        non_verbose=False,
+    )
+    print(f"SavedModel written to: {saved_model_dir}")
 else:
-    print(f"SavedModel already exists at {saved_model_dir}, skipping conversion.")
+    print(f"SavedModel already at {saved_model_dir}, skipping.")
 
-# ---------------------------------------------------------------------------
-# 4. Representative dataset for INT8 calibration
-# ---------------------------------------------------------------------------
-def representative_dataset():
-    for _ in range(200):
-        yield [np.random.rand(1, 112, 112, 3).astype(np.float32)]
+# ── Step 3: TF SavedModel → INT8 TFLite ───────────────────────────────────
+print("\n" + "=" * 60)
+print("Step 3/4 — SavedModel → INT8 TFLite")
+print("=" * 60)
 
-# ---------------------------------------------------------------------------
-# 5. TF SavedModel → INT8 TFLite
-# ---------------------------------------------------------------------------
 import tensorflow as tf
 
-out_path = MODELS_DIR / "mobilefacenet_int8.tflite"
+def representative_dataset():
+    """200 random face-sized samples for INT8 calibration."""
+    for _ in range(200):
+        # MobileFaceNet input: [1, 112, 112, 3] uint8
+        yield [np.random.randint(0, 255, (1, 112, 112, 3), dtype=np.uint8)]
 
-if not out_path.exists():
-    print("\nConverting SavedModel → INT8 TFLite …")
-    converter = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
-    converter.optimizations = [tf.lite.Optimize.DEFAULT]
-    converter.representative_dataset = representative_dataset
-    converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-    converter.inference_input_type  = tf.uint8
-    converter.inference_output_type = tf.float32
+converter = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
+converter.optimizations = [tf.lite.Optimize.DEFAULT]
+converter.representative_dataset = representative_dataset
+converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+converter.inference_input_type  = tf.uint8
+converter.inference_output_type = tf.float32
 
-    tflite_model = converter.convert()
-    out_path.write_bytes(tflite_model)
-    print(f"Saved: {out_path}  ({len(tflite_model) / 1e6:.2f} MB)")
-else:
-    print(f"TFLite model already exists: {out_path}  ({out_path.stat().st_size / 1e6:.2f} MB)")
+print("Quantising … (this takes 1–2 minutes)")
+tflite_model = converter.convert()
+OUT_PATH.write_bytes(tflite_model)
+print(f"Saved: {OUT_PATH}  ({len(tflite_model) / 1e6:.2f} MB)")
 
-# ---------------------------------------------------------------------------
-# 6. Sanity-check inference
-# ---------------------------------------------------------------------------
-print("\nRunning sanity-check inference …")
-interp = tf.lite.Interpreter(model_path=str(out_path))
+# ── Step 4: Sanity check ──────────────────────────────────────────────────
+print("\n" + "=" * 60)
+print("Step 4/4 — Sanity check inference")
+print("=" * 60)
+
+interp = tf.lite.Interpreter(model_path=str(OUT_PATH))
 interp.allocate_tensors()
-inp = interp.get_input_details()
-out = interp.get_output_details()
+inp = interp.get_input_details()[0]
+out = interp.get_output_details()[0]
 
-print(f"Input  shape : {inp[0]['shape']}  dtype={inp[0]['dtype'].__name__}")
-print(f"Output shape : {out[0]['shape']}  dtype={out[0]['dtype'].__name__}")
+print(f"Input  : shape={inp['shape']}  dtype={inp['dtype'].__name__}")
+print(f"Output : shape={out['shape']}  dtype={out['dtype'].__name__}")
 
-dummy_input = np.random.randint(0, 255, inp[0]['shape'], dtype=np.uint8)
-interp.set_tensor(inp[0]['index'], dummy_input)
+dummy = np.random.randint(0, 255, inp["shape"], dtype=np.uint8)
+interp.set_tensor(inp["index"], dummy)
 interp.invoke()
-emb = interp.get_tensor(out[0]['index'])
-print(f"Embedding norm (should be ~1.0): {np.linalg.norm(emb[0]):.4f}")
-print("\nMobileFaceNet INT8 export ✓")
-print(f"Copy to Android: FaceAuthApp/android/app/src/main/assets/mobilefacenet_int8.tflite")
-print(f"Copy to iOS:     FaceAuthApp/ios/FaceAuthApp/mobilefacenet_int8.tflite")
+emb = interp.get_tensor(out["index"])[0]
+norm = np.linalg.norm(emb)
+print(f"Embedding L2 norm (expect ≈ 1.0): {norm:.4f}")
+
+if not (0.8 < norm < 1.2):
+    print("WARNING: norm is far from 1.0 — embedding may not be L2-normalised in this export")
+
+print("\n✅  MobileFaceNet INT8 TFLite export complete!")
+print(f"    Model : {OUT_PATH}")
+print(f"\nNext steps:")
+print(f"  Copy to Android: FaceAuthApp/android/app/src/main/assets/")
+print(f"  Copy to iOS:     FaceAuthApp/ios/FaceAuthApp/")

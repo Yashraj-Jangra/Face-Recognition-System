@@ -1,17 +1,19 @@
 """
 Export YuNet (OpenCV face detector) → TFLite FP16
 ====================================================
-Downloads the official YuNet ONNX from OpenCV Zoo and converts to FP16 TFLite.
-FP16 (not INT8) is used here because INT8 hurts detection accuracy at small faces.
+Downloads YuNet ONNX from OpenCV Zoo and converts via onnx2tf → FP16 TFLite.
+FP16 used (not INT8) because INT8 hurts small-face detection accuracy.
 
-Usage (run from ml_pipeline/ directory):
+Usage (run from ANY directory — paths are script-relative):
+    python ml_pipeline/model_export/export_yunet.py
+    # or from ml_pipeline/:
     python model_export/export_yunet.py
 
 Requirements:
     pip install -r requirements.txt
 
 Output:
-    models/yunet.tflite  (~370 KB)
+    ml_pipeline/models/yunet.tflite  (~370 KB)
 
 License: MIT (OpenCV Zoo)
 """
@@ -21,123 +23,131 @@ import sys
 import urllib.request
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# Paths — always relative to this script's location so it works from any CWD
-# ---------------------------------------------------------------------------
+# ── Paths (always relative to this file — works from any CWD) ──────────────
 SCRIPT_DIR   = pathlib.Path(__file__).resolve().parent
 ML_DIR       = SCRIPT_DIR.parent
 DOWNLOAD_DIR = SCRIPT_DIR / "downloads"
 MODELS_DIR   = ML_DIR / "models"
-
 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
-# ---------------------------------------------------------------------------
-# 1. Download YuNet ONNX from OpenCV Zoo (MIT license)
-# ---------------------------------------------------------------------------
-YUNET_ONNX_URL = (
-    "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/"
-    "face_detection_yunet_2023mar.onnx"
-)
-YUNET_ONNX_URL_FALLBACK = (
-    "https://github.com/opencv/opencv_zoo/raw/4.x/models/face_detection_yunet/"
-    "face_detection_yunet_2023mar.onnx"
-)
+OUT_PATH = MODELS_DIR / "yunet.tflite"
+
+if OUT_PATH.exists():
+    print(f"Model already exists: {OUT_PATH}  ({OUT_PATH.stat().st_size / 1024:.0f} KB)")
+    print("Delete it to force re-export. Exiting.")
+    sys.exit(0)
+
+# ── Step 1: Download YuNet ONNX from OpenCV Zoo ────────────────────────────
+print("=" * 60)
+print("Step 1/4 — Downloading YuNet ONNX")
+print("=" * 60)
+
+YUNET_URLS = [
+    # primary
+    "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+    # fallback branch name
+    "https://github.com/opencv/opencv_zoo/raw/master/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+    # direct release URL
+    "https://github.com/opencv/opencv_zoo/releases/download/v1.0.0/face_detection_yunet_2023mar.onnx",
+]
 
 onnx_path = DOWNLOAD_DIR / "yunet.onnx"
 
 if not onnx_path.exists():
-    print("Downloading YuNet ONNX (~450 KB) …")
-
     def _progress(block_num, block_size, total_size):
         if total_size > 0:
             pct = min(block_num * block_size / total_size * 100, 100)
-            print(f"  {pct:.0f}%", end="\r")
+            print(f"  {pct:.0f}%  ({min(block_num*block_size, total_size)/1024:.0f} KB)", end="\r")
 
-    try:
-        urllib.request.urlretrieve(YUNET_ONNX_URL, onnx_path, _progress)
-        print(f"\nDownloaded: {onnx_path.stat().st_size / 1024:.1f} KB")
-    except Exception as e:
-        print(f"\nPrimary URL failed ({e}), trying fallback …")
+    downloaded = False
+    for i, url in enumerate(YUNET_URLS, 1):
         try:
-            urllib.request.urlretrieve(YUNET_ONNX_URL_FALLBACK, onnx_path, _progress)
-            print(f"\nDownloaded (fallback): {onnx_path.stat().st_size / 1024:.1f} KB")
-        except Exception as e2:
-            print(f"\nERROR: Both download URLs failed: {e2}")
-            print("Download manually from:")
-            print("  https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet")
-            print(f"  Save as: {onnx_path}")
-            sys.exit(1)
+            print(f"Trying URL {i}/{len(YUNET_URLS)}: {url.split('/')[-1]} …")
+            urllib.request.urlretrieve(url, onnx_path, _progress)
+            print(f"\nDownloaded: {onnx_path.stat().st_size / 1024:.1f} KB")
+            downloaded = True
+            break
+        except Exception as e:
+            print(f"\n  Failed: {e}")
+            if onnx_path.exists():
+                onnx_path.unlink()  # remove partial download
+
+    if not downloaded:
+        print("\nERROR: All download URLs failed.")
+        print("Download manually from:")
+        print("  https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet")
+        print(f"  Place the .onnx file at: {onnx_path}")
+        sys.exit(1)
 else:
     print(f"Using cached ONNX: {onnx_path}  ({onnx_path.stat().st_size / 1024:.1f} KB)")
 
-# ---------------------------------------------------------------------------
-# 2. ONNX → TF SavedModel (onnx-tf)
-# ---------------------------------------------------------------------------
+# ── Step 2: ONNX → TF SavedModel via onnx2tf ──────────────────────────────
+print("\n" + "=" * 60)
+print("Step 2/4 — ONNX → TF SavedModel (onnx2tf)")
+print("=" * 60)
+
 saved_model_dir = DOWNLOAD_DIR / "yunet_saved_model"
 
 if not saved_model_dir.exists():
-    print("Converting ONNX → TF SavedModel …")
     try:
-        import onnx
-        import onnx_tf.backend as onnx_backend
-        model = onnx.load(str(onnx_path))
-        tf_rep = onnx_backend.prepare(model)
-        tf_rep.export_graph(str(saved_model_dir))
-        print("SavedModel exported.")
-    except ImportError as e:
-        print(f"Missing package: {e}")
-        print("Run:  pip install onnx onnx-tf")
+        import onnx2tf
+    except ImportError:
+        print("ERROR: onnx2tf not installed. Run:  pip install onnx2tf")
         sys.exit(1)
-    except Exception as e:
-        print(f"onnx-tf conversion failed: {e}")
-        print("\nTrying tf2onnx CLI fallback …")
-        import subprocess
-        result = subprocess.run([
-            sys.executable, "-m", "tf2onnx.convert",
-            "--onnx", str(onnx_path),
-            "--output", str(DOWNLOAD_DIR / "yunet_verify.onnx"),
-        ], capture_output=True, text=True)
-        if result.returncode != 0:
-            print("ERROR:", result.stderr)
-            sys.exit(1)
-        print(result.stdout)
-else:
-    print(f"SavedModel already exists at {saved_model_dir}, skipping.")
 
-# ---------------------------------------------------------------------------
-# 3. TF SavedModel → FP16 TFLite
-# ---------------------------------------------------------------------------
+    onnx2tf.convert(
+        input_onnx_file_path=str(onnx_path),
+        output_folder_path=str(saved_model_dir),
+        non_verbose=False,
+    )
+    print(f"SavedModel written to: {saved_model_dir}")
+else:
+    print(f"SavedModel already at {saved_model_dir}, skipping.")
+
+# ── Step 3: TF SavedModel → FP16 TFLite ───────────────────────────────────
+print("\n" + "=" * 60)
+print("Step 3/4 — SavedModel → FP16 TFLite")
+print("=" * 60)
+
 import tensorflow as tf
 
-out_path = MODELS_DIR / "yunet.tflite"
+converter = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
+converter.optimizations = [tf.lite.Optimize.DEFAULT]
+converter.target_spec.supported_types = [tf.float16]
 
-if not out_path.exists():
-    print("Converting SavedModel → FP16 TFLite …")
-    converter = tf.lite.TFLiteConverter.from_saved_model(str(saved_model_dir))
-    converter.optimizations = [tf.lite.Optimize.DEFAULT]
-    converter.target_spec.supported_types = [tf.float16]
+print("Converting to FP16 …")
+tflite_model = converter.convert()
+OUT_PATH.write_bytes(tflite_model)
+print(f"Saved: {OUT_PATH}  ({len(tflite_model) / 1024:.1f} KB)")
 
-    tflite_model = converter.convert()
-    out_path.write_bytes(tflite_model)
-    print(f"Saved: {out_path}  ({len(tflite_model) / 1024:.1f} KB)")
-else:
-    print(f"TFLite model already exists: {out_path}  ({out_path.stat().st_size / 1024:.1f} KB)")
+# ── Step 4: Sanity check ──────────────────────────────────────────────────
+print("\n" + "=" * 60)
+print("Step 4/4 — Sanity check inference")
+print("=" * 60)
 
-# ---------------------------------------------------------------------------
-# 4. Sanity-check inference
-# ---------------------------------------------------------------------------
-print("\nRunning sanity-check …")
-interp = tf.lite.Interpreter(model_path=str(out_path))
+interp = tf.lite.Interpreter(model_path=str(OUT_PATH))
 interp.allocate_tensors()
-inp = interp.get_input_details()
+inp_details = interp.get_input_details()
 out_details = interp.get_output_details()
 
-print(f"Input  shape : {inp[0]['shape']}  dtype={inp[0]['dtype'].__name__}")
-print(f"Output tensors: {len(out_details)}")
-for o in out_details:
-    print(f"  {o['name']}  shape={o['shape']}")
+print(f"Input tensors  : {len(inp_details)}")
+for d in inp_details:
+    print(f"  {d['name']}  shape={d['shape']}  dtype={d['dtype'].__name__}")
 
-print("\nYuNet FP16 TFLite export ✓")
-print(f"Copy to Android: FaceAuthApp/android/app/src/main/assets/yunet.tflite")
-print(f"Copy to iOS:     FaceAuthApp/ios/FaceAuthApp/yunet.tflite")
+print(f"Output tensors : {len(out_details)}")
+for d in out_details:
+    print(f"  {d['name']}  shape={d['shape']}  dtype={d['dtype'].__name__}")
+
+# Feed a black frame — should produce zero detections (no face)
+inp = inp_details[0]
+dummy = np.zeros(inp["shape"], dtype=inp["dtype"])
+interp.set_tensor(inp["index"], dummy)
+interp.invoke()
+print("Inference ran without error ✓")
+
+print("\n✅  YuNet FP16 TFLite export complete!")
+print(f"    Model : {OUT_PATH}")
+print(f"\nNext steps:")
+print(f"  Copy to Android: FaceAuthApp/android/app/src/main/assets/")
+print(f"  Copy to iOS:     FaceAuthApp/ios/FaceAuthApp/")

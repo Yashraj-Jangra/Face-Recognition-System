@@ -1,13 +1,19 @@
 # FaceAuth ML Pipeline — Requirements
 # Install with:  pip install -r requirements.txt
-# Requires Python 3.10 or 3.11 (TensorFlow does NOT support 3.12+)
+# Requires Python 3.10 or 3.11 ONLY
+# TensorFlow does NOT support Python 3.12+
 
-tensorflow>=2.13,<2.17
-onnx>=1.14
-onnx-tf>=1.10
-tf2onnx>=1.16
-numpy>=1.24
+# ── Core ML ─────────────────────────────────────────────────
+tensorflow==2.14.0          # latest with Python 3.11 support
+onnx==1.14.1                # PINNED: 1.15+ breaks ml_dtypes (float4 error)
+onnx2tf>=1.20.7             # modern onnx→tf converter (replaces dead onnx-tf)
+onnxruntime>=1.16.3
+ml_dtypes==0.2.0            # PINNED: must match onnx 1.14.x expectation
+
+# ── Numerics / Vision ───────────────────────────────────────
+numpy==1.24.4               # PINNED: numpy 2.x breaks many onnx tools
 Pillow>=10.0
 opencv-python>=4.8
-insightface>=0.7.3
-onnxruntime>=1.16
+
+# ── Utilities ────────────────────────────────────────────────
+insightface>=0.7.3          # reliable buffalo_sc model download & caching
