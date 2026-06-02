@@ -63,10 +63,10 @@ _Last updated: 2026-06-01 (Session 3)_
   ```
 
 ### Medium Priority
-- [ ] **iOS pod install** — `cd FaceAuthApp/ios && pod install`
+- [ ] **iOS pod install** — `cd FaceAuthApp/ios && pod install` (Note: Requires macOS)
 - [ ] **Xcode asset reference** — drag `.tflite` files into Xcode project tree (Copy items if needed)
 - [ ] **Full device test** — install APK on Snapdragon 680, measure latency vs targets
-- [ ] **Jest tests** — write unit tests for `livenessChecker.ts`
+- [x] **Jest tests** — write unit tests for `livenessChecker.ts` (Done, all tests pass + native modules mocked)
 
 ### Lower Priority (Post-Submission)
 - [ ] Dedicated anti-spoof TFLite model (~2 MB, FAS dataset)
