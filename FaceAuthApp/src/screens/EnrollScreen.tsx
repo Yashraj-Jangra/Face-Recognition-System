@@ -9,8 +9,9 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  TextInput, Alert, Animated, Easing, ActivityIndicator,
+  TextInput, Alert, ActivityIndicator,
 } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing } from 'react-native-reanimated';
 import { Camera, useCameraPermission, useCameraDevice } from 'react-native-vision-camera';
 import { detectFace, getEmbedding } from '../native/FaceRecognitionModule';
 import { EmbeddingDB } from '../services/EmbeddingDB';
@@ -30,21 +31,28 @@ export default function EnrollScreen() {
   const [capturedId, setCapturedId]   = useState('');
 
   const cameraRef = useRef<any>(null);
-  const scanAnim  = useRef(new Animated.Value(0)).current;
+  const scanAnim = useSharedValue(0);
 
   // Scanning line animation
   useEffect(() => {
     if (step !== 'camera') return;
-    const loop = Animated.loop(
-      Animated.timing(scanAnim, {
-        toValue: 1, duration: 2000,
+    scanAnim.value = withRepeat(
+      withTiming(1, {
+        duration: 2000,
         easing: Easing.inOut(Easing.ease),
-        useNativeDriver: true,
       }),
+      -1, // infinite
+      false
     );
-    loop.start();
-    return () => { loop.stop(); scanAnim.setValue(0); };
+    return () => { scanAnim.value = 0; };
   }, [step, scanAnim]);
+
+  const scanAnimatedStyle = useAnimatedStyle(() => {
+    // Interpolate 0 -> 1 to 0 -> 260
+    return {
+      transform: [{ translateY: scanAnim.value * 260 }]
+    };
+  });
 
   const startCamera = useCallback(async () => {
     if (!hasPermission) {
@@ -164,9 +172,7 @@ export default function EnrollScreen() {
       );
     }
 
-    const scanY = scanAnim.interpolate({
-      inputRange: [0, 1], outputRange: [0, 260],
-    });
+    // Removed scanY interpolation, moved to useAnimatedStyle
 
     return (
       <View style={styles.cameraRoot}>
@@ -181,7 +187,7 @@ export default function EnrollScreen() {
         <View style={styles.overlay}>
           <View style={styles.guideOval} />
           {/* Scanning line */}
-          <Animated.View style={[styles.scanLine, { transform: [{ translateY: scanY }] }]} />
+          <Animated.View style={[styles.scanLine, scanAnimatedStyle]} />
         </View>
 
         {/* HUD */}

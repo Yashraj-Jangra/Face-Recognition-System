@@ -1,10 +1,17 @@
 # FaceAuth — Project Progress Tracker
 
-_Last updated: 2026-06-01 (Session 3)_
+_Last updated: 2026-06-03 (Session 4)_
 
 ---
 
-## ✅ What's Done (This Session — Session 3)
+## ✅ What's Done (This Session — Session 4)
+
+### UI Refinements (COMPLETE)
+- [x] **React Native Reanimated migration** — Replaced `Animated` with `react-native-reanimated` across `HomeScreen`, `EnrollScreen`, and `VerifyScreen` for a smoother, 60fps liveness overlay and UI animations running on the UI thread.
+
+---
+
+## ✅ Done in Previous Sessions (Session 3)
 
 ### App Checks & Build Validation (COMPLETE)
 - [x] **MobileFaceNet L2 norm** — natively implemented in `FaceRecognitionModule.kt` and `FaceRecognitionModule.swift` to normalize embedding float arrays prior to cosine distance comparison.
@@ -73,7 +80,7 @@ _Last updated: 2026-06-01 (Session 3)_
 - [ ] AWS Cognito Identity Pool auth (replace static IAM keys)
 - [ ] Indian demographic fine-tuning (ArcFace + CLAHE augmentation)
 - [ ] Admin dashboard (DynamoDB → QuickSight)
-- [ ] React Native Reanimated for smoother liveness overlay
+- [x] React Native Reanimated for smoother liveness overlay (Done in Session 4)
 
 ---
 

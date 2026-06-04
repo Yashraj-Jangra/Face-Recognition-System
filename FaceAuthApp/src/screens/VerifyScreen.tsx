@@ -15,8 +15,9 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  Animated, Easing, ActivityIndicator, Vibration,
+  ActivityIndicator, Vibration,
 } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { Camera, useCameraPermission, useCameraDevice } from 'react-native-vision-camera';
 import { detectFace, getEmbedding } from '../native/FaceRecognitionModule';
 import { EmbeddingDB, EnrolledFace } from '../services/EmbeddingDB';
@@ -51,20 +52,26 @@ export default function VerifyScreen() {
   const timerRef        = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Ring pulse animation
-  const ringAnim = useRef(new Animated.Value(1)).current;
-  const colorAnim = useRef(new Animated.Value(0)).current;
+  const ringAnim = useSharedValue(1);
 
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(ringAnim, { toValue: 1.08, duration: 600, useNativeDriver: true }),
-        Animated.timing(ringAnim, { toValue: 1.0, duration: 600, useNativeDriver: true }),
-      ]),
-    );
-    if (state === 'liveness') loop.start();
-    else loop.stop();
-    return () => loop.stop();
+    if (state === 'liveness') {
+      ringAnim.value = withRepeat(
+        withSequence(
+          withTiming(1.08, { duration: 600 }),
+          withTiming(1.0, { duration: 600 })
+        ),
+        -1, // infinite
+        false
+      );
+    } else {
+      ringAnim.value = 1; // reset
+    }
   }, [state, ringAnim]);
+
+  const ringAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: ringAnim.value }]
+  }));
 
   useEffect(() => {
     const loadGallery = async () => {
@@ -222,7 +229,7 @@ export default function VerifyScreen() {
             {/* Face guide ring */}
             <Animated.View style={[
               styles.faceRing,
-              { transform: [{ scale: ringAnim }] },
+              ringAnimatedStyle,
               {
                 borderColor: livenessResult?.challengeCompleted
                   ? colors.success

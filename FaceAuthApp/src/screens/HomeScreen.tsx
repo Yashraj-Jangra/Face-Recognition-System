@@ -4,8 +4,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
-  TouchableOpacity, Animated, RefreshControl,
+  TouchableOpacity, RefreshControl,
 } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence } from 'react-native-reanimated';
 import NetInfo from '@react-native-community/netinfo';
 import { EmbeddingDB } from '../services/EmbeddingDB';
 import { getTotalPendingCount } from '../services/SyncQueue';
@@ -27,19 +28,24 @@ export default function HomeScreen({ navigation }: any) {
   const [modelReady, setModelReady]     = useState(false);
   const [lastSync, setLastSync]         = useState<string>('Never');
   const [refreshing, setRefreshing]     = useState(false);
-  const pulseAnim = React.useRef(new Animated.Value(1)).current;
+  const pulseAnim = useSharedValue(1);
 
   // Pulse animation for status dot
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, { toValue: 1.4, duration: 800, useNativeDriver: true }),
-        Animated.timing(pulseAnim, { toValue: 1.0, duration: 800, useNativeDriver: true }),
-      ]),
+    pulseAnim.value = withRepeat(
+      withSequence(
+        withTiming(1.4, { duration: 800 }),
+        withTiming(1.0, { duration: 800 })
+      ),
+      -1,
+      false
     );
-    loop.start();
-    return () => loop.stop();
   }, [pulseAnim]);
+
+  const animatedDotStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulseAnim.value }],
+    backgroundColor: isOnline ? colors.success : colors.danger
+  }));
 
   const loadStats = useCallback(async () => {
     const db = EmbeddingDB.getInstance();
@@ -124,8 +130,7 @@ export default function HomeScreen({ navigation }: any) {
         <View style={styles.networkBadge}>
           <Animated.View style={[
             styles.statusDot,
-            { backgroundColor: isOnline ? colors.success : colors.danger },
-            { transform: [{ scale: pulseAnim }] },
+            animatedDotStyle
           ]} />
           <Text style={styles.networkText}>
             {isOnline ? 'Online' : 'Offline'}
